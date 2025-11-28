@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WC Leave Management System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+   
+    <nav class="bg-white shadow-md px-4 sm:px-8">
+            <div class="flex flex-col sm:flex-row justify-between items-center sm:h-16 h-auto py-3 space-y-2 sm:space-y-0">
+    
+            
+            <div class="flex items-center space-x-2">
+                <img src="image/logo.png" alt="Logo" class="h-8 w-8">
+                <span class="font-bold text-gray-800 text-lg">WC Leave Management</span>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 items-center">
+                <button id="homeBtn" class="px-4 py-2 text-gray-700 hover:text-blue-600 font-medium transition-colors">หน้าหลัก</button>
+                <button id="statusBtn" class="px-4 py-2 text-gray-700 hover:text-blue-600 font-medium transition-colors">ตรวจสอบสถานะ</button>
+                <button id="report" class="px-4 py-2 text-gray-700 hover:text-blue-600 font-medium transition-colors">report</button>
+                <button id="hrBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium transition-colors">HR Login</button>
+                <button id="managerBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium transition-colors">Manager Login</button>
+                <button id="adminBtn" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 font-medium transition-colors">ADMIN HR</button>
+
+              
+            </div>
+        </div>
+</nav>
+
+
+    <div class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        
+        <div id="homePage" class="fade-in">
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-8">
+                <div class="text-center mb-8">
+                    <img src="image/logo.png" alt="โลโก้บริษัท" class="logo mx-auto block"> 
+                    <h2 class="text-3xl font-bold text-gray-900 mb-2">ยื่นคำร้องขอลางาน</h2>
+                    <p class="text-gray-600">กรุณากรอกข้อมูลให้ครบถ้วนเพื่อยื่นคำร้องขอลางาน</p>
+                </div>
+
+                <form id="leaveForm" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">รหัสพนักงาน *</label>
+                            <input type="text" id="employeeId" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">ชื่อ-นามสกุล *</label>
+                            <input type="text" id="fullName"  readonly aria-readonly="true" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">แผนก</label>
+                            <select id="department" disabled aria-disabled="true" class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-600 cursor-not-allowed focus:ring-0 focus:border-gray-300 transition-all"
+                                title="ช่องนี้ถูกล็อกโดยระบบ">
+                                <option value="">เลือกแผนก</option>
+                                <option value="ผู้บริหารสูงสุด">ผู้บริหารสูงสุด</option>
+                                <option value="บุคคล">บุคคล</option>
+                                <option value="บัญชี">บัญชี</option>
+                                <option value="ทั่วไป">ทั่วไป</option>
+                                <option value="บริหาร">บริหาร</option>
+                                <option value="การเงิน">การเงิน</option>
+                                <option value="ทรัพยากรบุคคล">ทรัพยากรบุคคล</option>
+                                <option value="ขาย">ขาย</option>
+                                <option value="การตลาด">การตลาด</option>
+                                <option value="ผลิต">ผลิต</option>
+                                <option value="เทคโนโลยีสารสนเทศ">เทคโนโลยีสารสนเทศ</option>
+                                <option value="วิชาการ">วิชาการ</option>
+                            </select>
+                            
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">ตำแหน่ง</label>              
+                            <input type="text" id="position" readonly aria-readonly="true" class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-600 cursor-not-allowed 
+                            focus:ring-0 focus:border-gray-300 transition-all" title="ช่องนี้ถูกล็อกโดยระบบ">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">วันที่เริ่มลา *</label>
+                            <input type="date" id="startDate" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">วันที่สิ้นสุดการลา *</label>
+                            <input type="date" id="endDate" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                    </div>
+                     <div class="mt-2 flex items-center gap-3">
+                        <input id="isBackdated" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <label for="isBackdated" class="text-sm text-gray-700">ลาย้อนหลัง</label>
+                        <span id="backdatedHint" class="text-sm text-gray-500 hidden">เปิดให้เลือกวันที่ย้อนหลังได้</span>
+                    </div>
+                    
+                   <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">รูปแบบการลา (เต็มวัน/ครึ่งวัน)</label>
+                        <div class="flex flex-col sm:flex-row gap-x-6 gap-y-2 mt-2">
+                            <div class="flex items-center gap-2">
+                                <input id="leaveDuration_full" name="leaveDuration" type="radio" value="full" checked class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                <label for="leaveDuration_full" class="text-sm text-gray-700">ลาเต็มวัน</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input id="leaveDuration_morning" name="leaveDuration" type="radio" value="morning" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                <label for="leaveDuration_morning" class="text-sm text-gray-700">ลาครึ่งวันเช้า (9:00 - 13:30)</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input id="leaveDuration_afternoon" name="leaveDuration" type="radio" value="afternoon" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                <label for="leaveDuration_afternoon" class="text-sm text-gray-700">ลาครึ่งวันบ่าย (13:30 - 18:00)</label>
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-2">*หากเลือกครึ่งวัน ระบบจะหัก 0.5 วันจากยอดรวม</p>
+                    </div>
+                <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">ประเภทการลา *</label>
+                        <select id="leaveType" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                            <option value="">เลือกประเภทการลา</option>
+                            <option value="ลาป่วย">ลาป่วย</option>
+                            <option value="ลากิจ">ลากิจ</option>
+                            <option value="ลาคลอด">ลาคลอด</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">เหตุผลการลา </label>
+                        <textarea id="reason" rows="4" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            placeholder="ถ้ามี—ระบุเหตุผลการลา"></textarea>
+                    </div>
+
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">อีเมล (สำหรับยืนยัน OTP) *</label>
+                        <input type="email" id="email" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="your.email@company.com">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">วันที่ยื่นคำร้อง</label>
+                            <input type="text" id="submitDate" readonly class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-600 cursor-not-allowed">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">เบอร์โทรติดต่อระหว่างลา</label>
+                            <input type="tel" id="phone" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="08X-XXX-XXXX">
+                        </div>
+                    </div>
+
+                    <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">เบอร์โทรสำรอง (ไม่บังคับกรอก)</label>
+                            <input type="tel" id="altPhone" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                             placeholder="08X-XXX-XXXX">
+                    </div>
+                   
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">รูปภาพ กรณีที่ท่านลาป่วยเกิน 2 วัน  (JPG, PNG เท่านั้น)</label>
+                        <input type="file" id="imageFile" accept=".jpg,.jpeg,.png" multiple class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+
+                        
+                        <p class="text-sm text-gray-500 mt-2">ขนาดไฟล์ไม่เกิน 10MB - จะถูกอัปโหลดไปยัง Google Drive</p>
+                        <div id="uploadProgress" class="hidden mt-3">
+                            <div class="bg-gray-200 rounded-full h-3">
+                                <div id="progressBar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <p id="progressText" class="text-sm text-gray-600 mt-2">กำลังอัปโหลด...</p>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center pt-6">
+                        <button type="submit" id="submitBtn" class="bg-blue-600 text-white px-12 py-4 rounded-lg hover:bg-blue-700 font-medium transition-all duration-200 flex items-center shadow-lg hover:shadow-xl">
+                            <span id="submitText">ยื่นคำร้อง</span>
+                            <div id="submitLoading" class="loading ml-3 hidden"></div>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="statusPage" class="hidden fade-in">
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-8">
+                <div class="text-center mb-8">
+                    <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-3xl font-bold text-gray-900 mb-2">ตรวจสอบสถานะการลา</h2>
+                    <p class="text-gray-600">ใส่รหัสพนักงานเพื่อตรวจสอบสถานะคำร้องขอลา</p>
+                </div>
+                
+                <div class="max-w-md mx-auto mb-8">
+                <div class="flex flex-col sm:flex-row gap-2">
+                             <input
+                                type="text" id="searchEmployeeId" placeholder="รหัสพนักงาน"
+                                 class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+
+                        <button
+                            id="searchBtn"
+                                class="bg-blue-600 text-white px-8 py-3 rounded-lg hover:bg-blue-700 font-medium transition-colors w-full sm:w-auto">
+                                ค้นหา
+                        </button>
+
+                        <button
+                            id="checkBalanceBtn"
+                                class="bg-green-600 text-white px-5 py-3 rounded-lg hover:bg-green-700 font-medium transition-colors whitespace-nowrap w-full sm:w-auto">
+                                ตรวจสอบจำนวนวันลากิจ/ลาป่วย
+                        </button>
+                     </div>
+                </div>
+                
+
+
+                <div id="statusResults" class="hidden">
+                    <h3 class="text-xl font-semibold text-gray-900 mb-6">ประวัติการลา</h3>
+                    <div class="bg-gray-50 rounded-xl p-6">
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รหัสพนักงาน</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อ-นามสกุล</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">แผนก</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ประเภทการลา</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รายละเอียดครึ่งวัน</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รายละเอียด</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่ลา</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่ยื่นคำร้อง</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จำนวนวัน</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+                                        <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">หมายเหตุ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="statusTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="balanceResultBox" class="hidden mt-6 bg-gradient-to-br from-blue-50 to-green-50 p-6 rounded-xl border border-blue-200">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">📊 วันลาคงเหลือ</h3>
+                    <p class="mb-2">รหัสพนักงาน: <span id="balanceEmployee"></span></p>
+                    <p class="mb-1 text-blue-600 font-semibold">
+             <span id="balanceLabelPersonal">ลากิจคงเหลือ</span>:  <span id="balancePersonal">-</span> วัน</p>
+                    <p class="text-green-600 font-semibold">
+             <span id="balanceLabelSick">ลาป่วยคงเหลือ</span>: <span id="balanceSick">-</span> วัน
+                    </p>
+                </div>
+
+                <div id="noResults" class="hidden text-center py-12">
+                    <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <p id="noResultsText" class="text-gray-500 text-lg">ไม่พบข้อมูลการลาของรหัสพนักงานนี้</p>
+                </div>
+            </div>  
+        </div>
+
+        <div id="hrLoginPage" class="hidden fade-in">
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-8 max-w-md mx-auto">
+                <div class="text-center mb-8">
+                    <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">HR Login</h2>
+                    <p class="text-gray-600">เข้าสู่ระบบสำหรับ HR</p>
+                </div>
+
+                <form id="hrLoginForm" class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Username</label>
+                        <input type="text" id="hrUsername" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                        <input type="password" id="hrPassword" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all">
+                    </div>
+                    <button type="submit" class="w-full bg-purple-600 text-white py-3 rounded-lg hover:bg-purple-700 font-medium transition-colors">เข้าสู่ระบบ</button>
+                </form>
+            </div>
+        </div>
+        
+       <div id="managerLoginPage" class="hidden fade-in">
+                    <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-8 max-w-md mx-auto">
+                    <div class="text-center mb-8">
+                        <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                </svg>
+            </div>
+            <h2 class="text-2xl font-bold text-gray-900 mb-2">หัวหน้าเข้าสู่ระบบ</h2>
+            <p class="text-gray-600">สำหรับหัวหน้าแผนก</p>
+        </div>
+
+        <form id="managerLoginForm" class="space-y-6">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Username</label>
+                <input type="text" id="managerUsername" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all">
+                   </div>
+                        <div>
+                          <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                       <input type="password" id="managerPassword" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all">
+                        </div>
+                     <button type="submit" class="w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 font-medium transition-colors">เข้าสู่ระบบ</button>
+                    </form>
+                 </div>
+                </div>
+
+
+        <div id="hrDashboard" class="hidden fade-in">
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-8">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-900">HR Dashboard</h2>
+                    <button id="logoutBtn" class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition-colors">ออกจากระบบ</button>
+                </div>
+                
+
+                                        <div id="chartSection" class="mt-12">
+                            <h3 class="text-2xl font-bold text-gray-800 mb-4">📊 สถิติการลา (Approved)</h3>
+                            <div class="bg-white rounded-xl shadow-md p-4 mb-6 sticky top-0 z-10">
+                            <div class="flex flex-col md:flex-row gap-3 md:items-center">
+                                <div class="flex items-center gap-2">
+                                <span class="text-sm text-gray-600">ปี:</span>
+                                <select id="yearPicker" class="border rounded-lg px-3 py-1 text-sm min-w-[140px]">
+                                    <option value="">ทั้งหมด</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                <span class="text-sm text-gray-600">พนักงาน:</span>
+                                <select id="empPicker" class="border rounded-lg px-3 py-1 text-sm min-w-[220px]">
+                                    <option value="">ทั้งหมด</option>
+                                    </select>
+                                </div>
+                                                                <div class="flex items-center gap-2">
+                        <span class="text-sm text-gray-600">ประเภทการจ้าง:</span>
+                        <select id="empTypePicker" class="border rounded-lg px-3 py-1 text-sm min-w-[200px]">
+                            <option value="">ทั้งหมด</option>
+                            <option value="WC">WC - พนักงานประจำ</option>
+                            <option value="CM">CM - พนักงานสัญญาจ้าง</option>
+                        </select>
+                        </div>
+                            </div>
+                            </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+              <div class="bg-white rounded-xl shadow-md p-6">
+                   <h4 class="text-lg font-semibold text-gray-700 mb-3">รวมวันลาของพนักงานที่อนุมัติแล้ว</h4>
+                 <canvas id="employeeLeaveChart"></canvas>
+                 </div>
+
+         <div class="bg-white rounded-xl shadow-md p-6">
+             <div class="flex items-center justify-between mb-3">
+                <h4 class="text-lg font-semibold text-gray-700">รหัสพนักงาน → เดือนทั้งหมด (แยกประเภท)</h4>
+            </div>
+         <canvas id="empTypeByMonthChart"></canvas>
+             <p class="text-xs text-gray-500 mt-2">* แสดงเฉพาะใบลาที่ “อนุมัติ” และรวมเป็นจำนวนวัน</p>
+                </div>
+
+                </div>
+
+
+              <div class="bg-white rounded-xl shadow-md p-6">
+                        <h4 class="text-lg font-semibold text-gray-700 mb-3">จำนวนการลาแต่ละเดือน (จำแนกตามประเภท)</h4>
+                        <canvas id="monthlyLeaveChart"></canvas>
+                </div>
+                </div>
+
+
+
+
+
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-gradient-to-r from-yellow-400 to-yellow-500 p-6 rounded-xl text-white cursor-pointer hover:shadow-lg transition-all" onclick="showStatusDetail('pending')">
+                        <h3 class="text-sm font-medium mb-2">รออนุมัติ</h3>
+                        <p id="pendingCount" class="text-3xl font-bold">0</p>
+                        <p class="text-xs opacity-80 mt-1">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-green-400 to-green-500 p-6 rounded-xl text-white cursor-pointer hover:shadow-lg transition-all" onclick="showStatusDetail('approved')">
+                        <h3 class="text-sm font-medium mb-2">อนุมัติแล้ว</h3>
+                        <p id="approvedCount" class="text-3xl font-bold">0</p>
+                        <p class="text-xs opacity-80 mt-1">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-red-400 to-red-500 p-6 rounded-xl text-white cursor-pointer hover:shadow-lg transition-all" onclick="showStatusDetail('rejected')">
+                        <h3 class="text-sm font-medium mb-2">ไม่อนุมัติ</h3>
+                        <p id="rejectedCount" class="text-3xl font-bold">0</p>
+                        <p class="text-xs opacity-80 mt-1">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                    <div class="bg-gradient-to-r from-blue-400 to-blue-500 p-6 rounded-xl text-white cursor-pointer hover:shadow-lg transition-all" onclick="showStatusDetail('all')">
+                        <h3 class="text-sm font-medium mb-2">ทั้งหมด</h3>
+                        <p id="totalCount" class="text-3xl font-bold">0</p>
+                        <p class="text-xs opacity-80 mt-1">คลิกเพื่อดูรายละเอียด</p>
+                    </div>
+                </div>
+
+            
+           
+                <div id="leaveBalanceBox" class="bg-white rounded-xl shadow-lg border border-gray-200 p-8 mt-8">
+                        <div class="text-center mb-6">
+                            <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                                </svg>
+                            </div>
+                            <h2 class="text-2xl font-bold text-gray-900 mb-2">📊 ตรวจสอบวันลาคงเหลือ</h2>
+                            <p class="text-gray-600">ใส่รหัสพนักงานเพื่อดูจำนวนวันลากิจและลาป่วยที่เหลือ</p>
+                        </div>
+
+                        <div class="max-w-md mx-auto mb-6">
+                            <div class="flex gap-2">
+                                <input type="text" id="balanceEmployeeId" placeholder="กรอกรหัสพนักงาน (เช่น WC08)" class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all" onkeypress="if(event.key==='Enter') document.getElementById('balanceSearchBtn').click()">
+                                <button id="balanceSearchBtn" class="bg-purple-600 text-white px-8 py-3 rounded-lg hover:bg-purple-700 font-medium transition-colors shadow-md hover:shadow-lg flex items-center gap-2">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                    </svg>
+                                    ค้นหา
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="leaveBalanceResult" class="hidden">
+  <div class="bg-gradient-to-br from-purple-50 to-blue-50 p-6 rounded-xl border-2 border-purple-200">
+    <div class="text-center mb-4">
+      <h3 class="text-xl font-bold text-gray-800 mb-1">ข้อมูลวันลาคงเหลือ</h3>
+      <p class="text-sm text-gray-600">รหัสพนักงาน: <span id="displayEmployeeId" class="font-semibold text-purple-600"></span></p>
+
+      <p class="text-sm text-gray-700 mt-2">ชื่อ-นามสกุล: <span id="displayFullName" class="font-medium"></span></p>
+      <p class="text-sm text-gray-700">ตำแหน่ง: <span id="displayPosition" class="font-medium"></span></p>
+      <p class="text-sm text-gray-700">แผนก: <span id="displayDepartment" class="font-medium"></span></p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white p-6 rounded-lg shadow-md border-l-4 border-blue-500">
+        <div class="flex items-center justify-between">
+          <div>
+            <span id="labelPersonal" class="text-gray-600">ลากิจคงเหลือ</span>    
+            <p class="text-3xl font-bold text-blue-600" id="personalLeaveBalance">-</p>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7H3v12a2 2 0 002 2z"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white p-6 rounded-lg shadow-md border-l-4 border-green-500">
+        <div class="flex items-center justify-between">
+          <div>
+            <span id="labelSick" class="text-gray-600">ลาป่วยคงเหลือ</span>
+            <p class="text-3xl font-bold text-green-600" id="sickLeaveBalance">-</p>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-7 4h8M7 4h10l1 2H6l1-2zM5 8h14l-1 12H6L5 8z"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="leaveBalanceNoResult" class="hidden">
+  <div class="bg-white border border-red-200 rounded-lg p-4 text-center text-red-600">
+    ไม่พบข้อมูลพนักงานรหัสนี้
+  </div>
+</div>
+
+
+                <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-semibold text-gray-900">👥 รายชื่อรหัสพนักงาน (คลิกเพื่อดูวันลาคงเหลือ)</h3>
+                <div class="flex items-center gap-2">
+                    <span class="text-sm text-gray-600">ประเภทการจ้าง:</span>
+                    <select id="empTypeListPicker" class="border rounded-lg px-3 py-1 text-sm">
+                    <option value="WC" selected>WC - พนักงานประจำ</option>
+                    <option value="CM">CM - พนักงานสัญญาจ้าง</option>
+                    </select>
+                </div>
+                </div>
+
+            <div class="max-h-80 overflow-y-auto border rounded-lg">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                <tr>
+                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">รหัสพนักงาน</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">ชื่อ-นามสกุล</th>
+                         <th id="colPersonalLabel" class="px-4 py-3 text-left text-sm font-medium text-gray-600">ลากิจคงเหลือ</th>
+                         <th id="colSickLabel" class="px-4 py-3 text-left text-sm font-medium text-gray-600">ลาป่วยคงเหลือ</th>
+
+                </tr>
+            </thead>
+                     <tbody id="employeeListBody" class="bg-white divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+                <p class="text-xs text-gray-500 mt-2">* ข้อมูลมาจากชีต Summary</p>
+            </div>
+                <div class="bg-gray-50 rounded-xl p-6 mb-6">
+                    <h3 class="text-xl font-semibold text-gray-900 mb-4">🔍 กรองข้อมูลตามช่วงวันที่ลา</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">วันที่เริ่มลา (ตั้งแต่)</label>
+                            <input type="date" id="startDateFilter" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">วันที่สิ้นสุดการลา (ถึง)</label>
+                            <input type="date" id="endDateFilter" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                        <div class="flex space-x-2">
+                            <button id="filterBtn" class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 font-medium transition-colors flex items-center">🔍 กรองข้อมูล</button>
+                            <button id="resetFilterBtn" class="bg-gray-500 text-white px-6 py-3 rounded-lg hover:bg-gray-600 font-medium transition-colors">รีเซ็ต</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="dateRangeResults" class="hidden bg-white rounded-xl p-6 mb-6 border border-blue-200">
+                    <h3 class="text-xl font-semibold text-gray-900 mb-4">📊 สถิติการลาในช่วงที่เลือก</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                        <div class="bg-blue-50 p-4 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-blue-600" id="rangeTotal">0</p>
+                            <p class="text-sm text-gray-600">รวมทั้งหมด</p>
+                        </div>
+                        <div class="bg-yellow-50 p-4 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-yellow-600" id="rangePending">0</p>
+                            <p class="text-sm text-gray-600">รออนุมัติ</p>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-green-600" id="rangeApproved">0</p>
+                            <p class="text-sm text-gray-600">อนุมัติแล้ว</p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-red-600" id="rangeRejected">0</p>
+                            <p class="text-sm text-gray-600">ไม่อนุมัติ</p>
+                        </div>
+                    </div>
+                    <div class="text-center text-sm text-gray-600 bg-gray-50 p-3 rounded-lg">ตารางด้านล่างจะแสดงเฉพาะข้อมูลที่กรองแล้ว</div>
+                </div>
+
+                <div class="bg-gray-50 rounded-xl p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-semibold text-gray-900">รายการคำร้องขอลา</h3>
+                        <button id="resetTableBtn" class="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 font-medium transition-colors text-sm">🔄 แสดงทั้งหมด</button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รหัสพนักงาน</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อ-นามสกุล</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">แผนก</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ประเภทการลา</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รายละเอียดครึ่งวัน</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รายละเอียด</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่ลา</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จำนวนวัน</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">หมายเหตุ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="hrTableBody" class="divide-y divide-gray-200">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+                   <div id="managerDashboard" class="hidden fade-in">
+                        <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-lg border border-gray-200 p-8">
+                            <div class="flex justify-between items-center mb-8">
+                            <h2 class="text-3xl font-bold text-gray-900">Manager Dashboard</h2>
+                            <button id="managerLogoutBtn"
+                                class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition-colors">
+                                ออกจากระบบ
+                            </button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                                    <thead class="bg-gray-100">
+                                                    <tr>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">รหัสพนักงาน</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">ชื่อ-นามสกุล</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">ประเภทการลา</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">รายละเอียดครึ่งวัน</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">รายละเอียด</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">วันที่ลา</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">จำนวนวัน</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">สถานะ</th>
+                                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">การจัดการ</th>
+                                                        <th class="px-4 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">หมายเหตุ</th>
+
+                                                    </tr>
+                                                    </thead>
+                                                    <tbody id="managerTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+                                                   
+                                                </table>
+                            </div>
+                                                            <div id="mgrChartSection" class="mt-12">
+                                <h3 class="text-2xl font-bold text-gray-800 mb-4">📊 สถิติการลา (Approved)</h3>
+
+                                <div class="bg-white rounded-xl shadow-md p-4 mb-6 sticky top-0 z-10">
+                                    <div class="flex flex-col md:flex-row gap-3 md:items-center">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm text-gray-600">ปี:</span>
+                                        <select id="mgrYearPicker" class="border rounded-lg px-3 py-1 text-sm min-w-[140px]">
+                                        <option value="">ทั้งหมด</option>
+                                        </select>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm text-gray-600">พนักงาน:</span>
+                                        <select id="mgrEmpPicker" class="border rounded-lg px-3 py-1 text-sm min-w-[220px]">
+                                        <option value="">ทั้งหมด</option>
+                                        </select>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm text-gray-600">ประเภทการจ้าง:</span>
+                                        <select id="mgrEmpTypePicker" class="border rounded-lg px-3 py-1 text-sm min-w-[200px]">
+                                        <option value="">ทั้งหมด</option>
+                                        <option value="WC">WC - พนักงานประจำ</option>
+                                        <option value="CM">CM - พนักงานสัญญาจ้าง</option>
+                                        </select>
+                                    </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+                                    <div class="bg-white rounded-xl shadow-md p-6">
+                                    <h4 class="text-lg font-semibold text-gray-700 mb-3">รวมวันลาของพนักงานที่อนุมัติแล้ว</h4>
+                                    <canvas id="mgrEmployeeLeaveChart"></canvas>
+                                    </div>
+
+                                    <div class="bg-white rounded-xl shadow-md p-6">
+                                    <h4 class="text-lg font-semibold text-gray-700 mb-3">รหัสพนักงาน → เดือนทั้งหมด (แยกประเภท)</h4>
+                                    <canvas id="mgrEmpTypeByMonthChart"></canvas>
+                                    <p class="text-xs text-gray-500 mt-2">* แสดงเฉพาะใบลาที่ “อนุมัติ” และรวมเป็นจำนวนวัน</p>
+                                    </div>
+                                </div>
+
+                                <div class="bg-white rounded-xl shadow-md p-6">
+                                    <h4 class="text-lg font-semibold text-gray-700 mb-3">จำนวนการลาแต่ละเดือน (จำแนกตามประเภท)</h4>
+                                    <canvas id="mgrMonthlyLeaveChart"></canvas>
+                                </div>
+                                </div>
+
+                </div>
+            </div>
+
+
+                     
+
+    <div id="otpPopup" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-md mx-4 shadow-2xl">
+            <div class="text-center">
+                <div class="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <svg class="w-10 h-10 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-2xl font-semibold text-gray-900 mb-3">ยืนยันรหัส OTP</h3>
+                <p class="text-gray-600 mb-8">กรุณาตรวจสอบอีเมลและใส่รหัส OTP ที่ได้รับ</p>
+                
+                <div class="space-y-6">
+                    <input type="text" id="otpPopupInput" placeholder="รหัส OTP 6 หลัก" maxlength="6" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center text-xl font-mono">
+                    
+                    <div class="flex flex-col sm:flex-row gap-2 sm:gap-4">
+                        <button id="verifyOtpPopupBtn" class="flex-1 bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 font-medium transition-colors">ยืนยัน</button>
+                        <button id="resendOtpPopupBtn" class="flex-1 bg-gray-500 text-white py-3 rounded-lg hover:bg-gray-600 font-medium transition-colors">ส่งใหม่</button>
+                    </div>
+                    
+                    <button id="closeOtpPopup" class="w-full text-gray-500 hover:text-gray-700 text-sm transition-colors">ยกเลิก</button>
+                </div>
+                
+                <div id="otpPopupTimer" class="text-sm text-blue-600 mt-6 font-medium"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="successModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-md mx-4 shadow-2xl">
+            <div class="text-center">
+                <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                </div>
+                <h3 class="text-2xl font-semibold text-gray-900 mb-3">ส่งคำร้องสำเร็จ!</h3>
+                <p class="text-gray-600 mb-8">คำร้องขอลางานของคุณได้ถูกส่งเรียบร้อยแล้ว</p>
+                <button id="closeModal" class="bg-blue-600 text-white px-8 py-3 rounded-lg hover:bg-blue-700 font-medium transition-colors">ปิด</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="statusDetailModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-4xl mx-4 max-h-96 overflow-y-auto shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 id="modalTitle" class="text-2xl font-bold text-gray-900"></h3>
+                <button id="closeDetailModal" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div id="modalContent" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

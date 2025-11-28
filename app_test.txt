@@ -1,0 +1,1286 @@
+// ตั้งค่าพื้นฐาน
+const SHEET_ID = '1d2SMr2fvYmtZF60e_avLzQxk-Vrfe_OTV0n7xUTgTyk';
+const SHEET_NAME = 'LeaveRequests';
+const DRIVE_FOLDER_ID = '1Ehc_If6ZYwx28w2E6Ou41_BD5eGfLEoI';
+
+
+// หัวหน้าดีฟอลต์
+const DEFAULT_MANAGER_EMAIL = '';
+const DEFAULT_MANAGER_NAME  = '';
+
+// ====== เพิ่ม: กำหนดหัวหน้าตามรหัสพนักงาน (Mapping/Rules) ======
+// ⚠️ เปลี่ยนอีเมล/ชื่อให้ตรงกับจริงขององค์กรคุณ
+const MANAGER_WC001 = { name: 'คุณ WC001', email: 'wc001@example.com' };
+const MANAGER_WC002 = { name: '', email: '' };
+const MANAGER_WC003 = { name: 'คุณ WC003', email: 'wc003@example.com' };
+const MANAGER_WC004 = { name: '', email: 'wcjadsadasanprasert@gmail.com' };
+
+// กฎที่ต้องการ:
+// - WC002, WC003, WC004 ลาเอง -> ให้ WC001 อนุมัติ
+// - WC010 -> ให้ WC002 อนุมัติ
+// - WC005 ถึง WC011 -> ให้ WC004 อนุมัติ
+// - รหัสขึ้นต้น "CM" ทุกคน -> ให้ WC004 อนุมัติ
+// - อื่น ๆ -> ใช้ DEFAULT_MANAGER_*
+function getManagerByEmployeeId(empIdRaw) {
+  const empId = String(empIdRaw || '').trim().toUpperCase();
+  if (!empId) return { name: DEFAULT_MANAGER_NAME, email: DEFAULT_MANAGER_EMAIL };
+
+  // 1) หัวหน้าลาเอง -> ไปหา WC001
+  if (empId === 'WC002' || empId === 'WC003' || empId === 'WC004') return MANAGER_WC001;
+
+  // 2) WC010 -> WC002
+  if (empId === 'WC010') return MANAGER_WC002;
+
+  // 3) WC005 - WC011 -> WC004
+  const mWC = empId.match(/^WC(\d{3})$/);
+  if (mWC) {
+    const num = parseInt(mWC[1], 10);
+    if (num >= 5 && num <= 11) return MANAGER_WC004;
+  }
+
+  // 4) ทุกคนที่ขึ้นต้น CM -> WC004
+  if (/^CM/.test(empId)) return MANAGER_WC004;
+
+  // 5) ไม่เข้าเงื่อนไข -> default
+  return { name: DEFAULT_MANAGER_NAME, email: DEFAULT_MANAGER_EMAIL };
+}
+
+// ฟังก์ชันหลักสำหรับจัดการ HTTP requests
+function doPost(e) {
+  try {
+    console.log('Received POST request:', e);
+    const action = e.parameter.action || e.parameters.action?.[0];
+    console.log('Action:', action);
+
+    switch(action) {
+      case 'sendOTP':
+        return sendOTP(e);
+      case 'submitLeave':
+        return submitLeaveRequest(e);
+      case 'uploadToDrive':
+        return uploadFileToDrive(e);
+      case 'updateLeaveStatus': {
+        // 1) อัปเดตสถานะ
+        const jsonResponse = updateLeaveStatus(e);
+        // 2) ตอบกลับเป็น HTML เมื่อถูกเรียกจากหน้า review
+        const responseType = e.parameter.responseType || e.parameters.responseType?.[0];
+        if (responseType === 'html') {
+          const result = JSON.parse(jsonResponse.getContent());
+          let title, message, bgColor, color;
+          if (result.success) {
+            const statusParam = e.parameter.status || e.parameters.status?.[0];
+            const statusText = (statusParam === 'approved') ? 'อนุมัติ' : 'ไม่อนุมัติ';
+            title = `✅ ${statusText}สำเร็จ`;
+            message = `คำร้องขอลาได้รับการ${statusText}แล้ว`;
+            bgColor = '#ecfdf5';
+            color = '#065f46';
+          } else {
+            title = '❌ เกิดข้อผิดพลาด';
+            message = `ไม่สามารถดำเนินการได้: ${result.message}`;
+            bgColor = '#fef2f2';
+            color = '#991b1b';
+          }
+          return HtmlService.createHtmlOutput(`
+            <html>
+              <head>
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>${title}</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; min-height: 90vh; background-color: #f3f4f6; }
+                  .card { background-color: ${bgColor}; color: ${color}; border: 1px solid ${color}; padding: 32px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); max-width: 400px; text-align: center; }
+                  h1 { margin-top: 0; }
+                </style>
+              </head>
+              <body>
+                <div class="card">
+                  <h1>${title}</h1>
+                  <p>${message}</p>
+                  <p style="font-size: 12px; opacity: 0.7; margin-top: 20px;">คุณสามารถปิดหน้านี้ได้</p>
+                </div>
+              </body>
+            </html>
+          `);
+        }
+        return jsonResponse;
+      }
+      default:
+        return createResponse(false, 'Invalid action: ' + action);
+    }
+  } catch (error) {
+    console.error('doPost error:', error);
+    return createResponse(false, 'Server error: ' + error.toString());
+  }
+}
+
+// ฟังก์ชันสำหรับจัดการ GET requests
+function doGet(e) {
+  try {
+    console.log('Received GET request:', e);
+    const action = e.parameter.action;
+    console.log('GET Action:', action);
+
+    switch(action) {
+      case 'getLeaveStatus':
+        return getLeaveStatus(e);
+      case 'getAllLeaves':
+        return getAllLeaves(e);
+      case 'getLeaveBalance':
+        return getLeaveBalance(e);
+      case 'reviewLeave':
+        return renderReviewPage(e);
+      case 'quickApprove':
+        return handleQuickApprove(e);
+      case 'listEmployees':
+        return listEmployees(e);
+      default:
+        return createResponse(false, 'Invalid GET action: ' + action);
+    }
+  } catch (error) {
+    console.error('doGet error:', error);
+    return createResponse(false, 'Server error: ' + error.toString());
+  }
+}
+
+// ===== อนุมัติแบบเร็วจากลิงก์ในอีเมล =====
+function handleQuickApprove(e) {
+  try {
+    const resultJson = updateLeaveStatus(e);
+    const result = JSON.parse(resultJson.getContent());
+    let title, message, bgColor, color;
+    if (result.success) {
+      const statusText = (e.parameter.status === 'approved') ? 'อนุมัติ' : 'ไม่อนุมัติ';
+      title = `✅ ${statusText}สำเร็จ`;
+      message = `คำร้องขอลาของพนักงาน (ID: ${e.parameter.employeeId}) ได้รับการ${statusText}แล้ว`;
+      bgColor = '#ecfdf5';
+      color = '#065f46';
+    } else {
+      title = '❌ เกิดข้อผิดพลาด';
+      message = `ไม่สามารถดำเนินการได้: ${result.message}`;
+      bgColor = '#fef2f2';
+      color = '#991b1b';
+    }
+    return HtmlService.createHtmlOutput(`
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>${title}</title>
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; min-height: 90vh; background-color: #f3f4f6; }
+            .card { background-color: ${bgColor}; color: ${color}; border: 1px solid ${color}; padding: 32px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); max-width: 400px; text-align: center; }
+            h1 { margin-top: 0; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h1>${title}</h1>
+            <p>${message}</p>
+            <p style="font-size: 12px; opacity: 0.7; margin-top: 20px;">คุณสามารถปิดหน้านี้ได้</p>
+          </div>
+        </body>
+      </html>
+    `);
+  } catch (err) {
+    console.error('handleQuickApprove Error:', err);
+    return HtmlService.createHtmlOutput(`<h1>เกิดข้อผิดพลาดรุนแรง: ${err.toString()}</h1>`);
+  }
+}
+
+// ===== ส่ง OTP =====
+function sendOTP(e) {
+  try {
+    const email = e.parameter.email || e.parameters.email?.[0];
+    const otp = e.parameter.otp || e.parameters.otp?.[0];
+    if (!email || !otp) return createResponse(false, 'Missing email or OTP');
+
+    const subject = 'รหัส OTP สำหรับยื่นคำร้องขอลางาน - WC Leave Management';
+    const htmlBody = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f8fafc;">
+        <div style="background-color: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+          <div style="text-align: center; margin-bottom: 30px;">
+            <h2 style="color: #1f2937; margin: 0;">รหัส OTP ของคุณ</h2>
+          </div>
+          <div style="background-color: #eff6ff; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0;">
+            <p style="color: #1e40af; margin: 0 0 10px 0; font-size: 14px;">รหัส OTP สำหรับยื่นคำร้องขอลางาน</p>
+            <div style="font-size: 32px; font-weight: bold; color: #1e40af; letter-spacing: 8px; font-family: monospace;">${otp}</div>
+            <p style="color: #6b7280; margin: 10px 0 0 0; font-size: 12px;">รหัสนี้จะหมดอายุใน 5 นาที</p>
+          </div>
+          <div style="background-color: #fef3c7; padding: 15px; border-radius: 8px; margin: 20px 0;">
+            <p style="color: #92400e; margin: 0; font-size: 14px;">
+              <strong>⚠️ คำเตือน:</strong> กรุณาอย่าแชร์รหัส OTP นี้กับผู้อื่น เพื่อความปลอดภัยของข้อมูลของคุณ
+            </p>
+          </div>
+          <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+            <p style="color: #6b7280; margin: 0; font-size: 12px;">
+              ระบบจัดการการลางาน - WC Leave Management System<br>
+              หากคุณไม่ได้ยื่นคำร้องขอลางาน กรุณาเพิกเฉยต่ออีเมลนี้
+            </p>
+          </div>
+        </div>
+      </div>
+    `;
+    GmailApp.sendEmail(email, subject, '', { htmlBody, name: 'WC Leave Management System' });
+    return createResponse(true, 'OTP sent successfully');
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    return createResponse(false, 'Failed to send OTP: ' + error.toString());
+  }
+}
+
+// ===== อัปโหลดไฟล์ไป Google Drive =====
+function uploadFileToDrive(e) {
+  try {
+    console.log('เริ่มอัปโหลดไฟล์');
+    let blob = null;
+    let fileName = 'leave_' + Date.now();
+
+    if (e.parameter && e.parameter.fileData) {
+      const fileData = e.parameter.fileData;
+      const fileType = e.parameter.fileType || 'image/jpeg';
+      fileName = e.parameter.filename || fileName;
+      const decodedData = Utilities.base64Decode(fileData);
+      blob = Utilities.newBlob(decodedData, fileType, fileName);
+    } else if (e.postData && e.postData.contents) {
+      blob = Utilities.newBlob(
+        e.postData.contents,
+        e.postData.type || 'application/octet-stream',
+        e.parameter.filename || fileName
+      );
+    }
+
+    if (!blob) return createResponse(false, 'กรุณาเลือกไฟล์ที่ต้องการอัปโหลด');
+    if (blob.getBytes().length > 10 * 1024 * 1024) {
+      return createResponse(false, 'ขนาดไฟล์เกิน 10MB');
+    }
+
+    const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
+
+    // กันชื่อซ้ำ
+    let baseName = fileName;
+    let ext = '';
+    const dotIndex = fileName.lastIndexOf('.');
+    if (dotIndex > -1) {
+      baseName = fileName.substring(0, dotIndex);
+      ext = fileName.substring(dotIndex);
+    }
+    let newName = fileName;
+    let counter = 1;
+    while (folder.getFilesByName(newName).hasNext()) {
+      newName = `${baseName}_${counter}${ext}`;
+      counter++;
+    }
+
+    const file = folder.createFile(blob.setName(newName));
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+    return createResponse(true, 'อัปโหลดไฟล์สำเร็จ', {
+      fileId: file.getId(),
+      fileName: file.getName(),
+      fileUrl: file.getUrl()
+    });
+  } catch (err) {
+    console.error('เกิดข้อผิดพลาด:', err);
+    return createResponse(false, 'เกิดข้อผิดพลาดในการอัปโหลด: ' + err.message);
+  }
+}
+
+// ===== บันทึกคำร้องขอลางาน (ใช้กฎเลือกหัวหน้าอัตโนมัติ) =====
+function submitLeaveRequest(e) {
+  try {
+    console.log('=== SUBMIT LEAVE REQUEST START ===');
+    console.log('Raw e.parameter:', JSON.stringify(e.parameter));
+    console.log('Raw e.parameters:', JSON.stringify(e.parameters));
+    
+    // รับข้อมูลจากฟอร์ม
+    const data = {
+      employeeId: e.parameter.employeeId || e.parameters.employeeId?.[0] || '',
+      fullName: e.parameter.fullName || e.parameters.fullName?.[0] || '',
+      department: e.parameter.department || e.parameters.department?.[0] || '',
+      position: e.parameter.position || e.parameters.position?.[0] || '',
+      startDate: e.parameter.startDate || e.parameters.startDate?.[0] || '',
+      endDate: e.parameter.endDate || e.parameters.endDate?.[0] || '',
+      leaveType: e.parameter.leaveType || e.parameters.leaveType?.[0] || '',
+      reason: e.parameter.reason || e.parameters.reason?.[0] || '',
+      email: e.parameter.email || e.parameters.email?.[0] || '',
+      phone: e.parameter.phone || e.parameters.phone?.[0] || '',
+      altPhone: e.parameter.altPhone || e.parameters.altPhone?.[0] || '',
+      imageUrl: (() => {
+        const urls = e.parameter.imageUrls || e.parameters.imageUrls?.[0];
+        if (urls) {
+          try {
+            const parsed = JSON.parse(urls);
+            if (Array.isArray(parsed)) return parsed.join('\n');
+            return urls;
+          } catch {
+            return urls;
+          }
+        }
+        return e.parameter.imageUrl || e.parameters.imageUrl?.[0] || '';
+      })(),
+      // จะถูกแทนด้วย mapping ด้านล่าง
+      managerEmail: DEFAULT_MANAGER_EMAIL,
+      managerName:  DEFAULT_MANAGER_NAME,
+
+      // [แก้ไข] รับค่า Radio Button (full, morning, afternoon)
+      leaveDuration: e.parameter.leaveDuration || e.parameters.leaveDuration?.[0] || 'full',
+
+      timestamp: e.parameter.timestamp || e.parameters.timestamp?.[0] || new Date().toISOString()
+    };
+
+    // ✅ เลือกหัวหน้าอัตโนมัติจากรหัสพนักงาน
+    const pickedManager = getManagerByEmployeeId(data.employeeId);
+    data.managerEmail = pickedManager.email;
+    data.managerName  = pickedManager.name;
+
+    const requiredFields = ['employeeId', 'fullName', 'startDate', 'endDate', 'leaveType', 'email'];
+    const missing = requiredFields.filter(f => !data[f]);
+    if (missing.length > 0) {
+      return createResponse(false, 'Missing required fields: ' + missing.join(', '));
+    }
+    
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    let sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_NAME);
+      const headers = [
+        'รหัสพนักงาน','ชื่อ-นามสกุล','แผนก','ตำแหน่ง',
+        'วันที่เริ่มลา','วันที่สิ้นสุดการลา','ประเภทการลา','เหตุผลการลา',
+        'อีเมล','เบอร์โทรติดต่อ','รูปภาพ','วันที่ยื่นคำร้อง','สถานะ',
+        'อนุมัติโดย','วันที่อนุมัติ','หมายเหตุ','จำนวนวัน','หมายเหตุลาย้อนหลัง','เบอร์สำรอง',
+        
+        // ===== [EDIT 2/6] เพิ่มคอลัมน์ใหม่สำหรับ "ลาครึ่งวัน" =====
+        'รายละเอียดครึ่งวัน'
+        // ====================================================
+      ];
+      sheet.getRange(1,1,1,headers.length).setValues([headers]);
+      sheet.getRange(1,1,1,headers.length).setBackground('#4285f4').setFontColor('white').setFontWeight('bold').setHorizontalAlignment('center');
+    }
+
+    // [แก้ไข] คำนวณวันลาจาก leaveDuration
+        const leaveDuration = data.leaveDuration; // 'full', 'morning', or 'afternoon'
+        const isHalfDay = (leaveDuration === 'morning' || leaveDuration === 'afternoon');
+        // ===========================================
+
+        // ...
+
+        
+        // [แก้ไข] การคำนวณวันลา
+        // 1. สร้าง Date objects จาก data.startDate และ data.endDate
+        const startDate = new Date(data.startDate);
+        const endDate = new Date(data.endDate);
+
+        // 2. คำนวณตามปกติ
+        let leaveDays = Math.ceil((endDate - startDate)/(1000*60*60*24)) + 1;
+        if (isHalfDay) {
+          leaveDays -= 0.5;
+        }
+        // =====================================================================
+
+    // รูปภาพ
+    let imageCellValue = '';
+    let imageUrls = [];
+    if (data.imageUrl && data.imageUrl.trim()) {
+      imageUrls = data.imageUrl.split('\n').filter(url => url.trim());
+      if (imageUrls.length > 0) imageCellValue = imageUrls.join('\n');
+    }
+
+    // หมายเหตุลาย้อนหลัง
+    let remarkText = '';
+    const today = new Date(); today.setHours(0,0,0,0);
+    const startDateObj = new Date(data.startDate); startDateObj.setHours(0,0,0,0);
+    if (startDateObj < today) remarkText = 'ลาย้อนหลัง';
+    data.backdateRemark = remarkText;
+
+    // [แก้ไข] เพิ่มรายละเอียดสำหรับคอลัมน์ใหม่
+let halfDayText = '';
+if (leaveDuration === 'morning') {
+  halfDayText = 'ลาครึ่งวันเช้า (9:00 - 13:30)';
+} else if (leaveDuration === 'afternoon') {
+  halfDayText = 'ลาครึ่งวันบ่าย (13:30 - 18:00)';
+}
+// ==========================================
+
+    const rowData = [
+      data.employeeId, data.fullName, data.department, data.position,
+      data.startDate, data.endDate, data.leaveType, data.reason,
+      data.email, data.phone, imageCellValue, new Date(data.timestamp), 'รออนุมัติ',
+      '', '', '', `${leaveDays}`, remarkText, data.altPhone,
+      
+      // ===== [EDIT 6/6] เพิ่มข้อมูลลงในแถว =====
+      halfDayText
+      // =====================================
+    ];
+    sheet.appendRow(rowData);
+
+    const lastRow = sheet.getLastRow();
+    if (data.imageUrl) {
+      const urlsArr = String(data.imageUrl).split('\n').map(s => s.trim()).filter(Boolean);
+      if (urlsArr.length > 0) {
+        const cell = sheet.getRange(lastRow, 11);
+        const builder = SpreadsheetApp.newRichTextValue().setText(urlsArr.join('\n'));
+        let idx = 0;
+        urlsArr.forEach(u => { const start = idx; const end = idx + u.length; builder.setLinkUrl(start, end, u); idx = end + 1; });
+        cell.setRichTextValue(builder.build()).setWrap(true).setVerticalAlignment('TOP');
+      }
+    }
+    sheet.getRange(lastRow, 5, 1, 2).setNumberFormat('dd/mm/yyyy');
+    sheet.getRange(lastRow, 12).setNumberFormat('dd/mm/yyyy hh:mm:ss');
+    sheet.getRange(lastRow, 13).setBackground('#fff3cd').setFontColor('#856404').setHorizontalAlignment('center');
+
+    // อีเมล
+    try { sendConfirmationEmail(data, leaveDays); } catch(err) { console.error('Confirmation email error:', err); }
+    try { sendManagerApprovalEmail(data, leaveDays); } catch (mgrErr) { console.error('Manager email error:', mgrErr); }
+
+    // LINE: แจ้งเตือนเมื่อมีคำร้องใหม่
+    try {
+      const WEBAPP_URL = ScriptApp.getService().getUrl();
+      const q = encodeURIComponent;
+      const baseParams = `employeeId=${q(data.employeeId)}&timestamp=${q(data.timestamp)}&approvedBy=${q(data.managerName || DEFAULT_MANAGER_NAME)}`;
+      const approveUrl = `${WEBAPP_URL}?action=quickApprove&${baseParams}&status=approved`;
+      const rejectUrl = `${WEBAPP_URL}?action=reviewLeave&${baseParams}&defaultStatus=rejected`;
+      const reviewUrl = `${WEBAPP_URL}?action=reviewLeave&${baseParams}`;
+
+      let attachmentText = '';
+      
+      const backdateText = data.backdateRemark ? `\n‼️ หมายเหตุ: ${data.backdateRemark}` : '';
+
+      // เพิ่มหมายเหตุลาครึ่งวันใน LINE
+      const halfDayTextForLine = halfDayText ? `\n⭐ รูปแบบ: ${halfDayText}` : '';
+
+      const lineText = `📋 **มีคำร้องขอลาใหม่**\n` +
+                       `-----------------\n` +
+                       `👤 ชื่อ: ${data.fullName}\n` +
+                       `💳 รหัส: ${data.employeeId}\n` +
+                       `🏢 แผนก: ${data.department || '-'}\n` +
+                       `🗂 ประเภท: ${data.leaveType}\n` +
+                       `📅 วันที่ลา: ${formatDateThai(data.startDate)} ถึง ${formatDateThai(data.endDate)}\n` +
+                       `⏱ จำนวน: ${leaveDays} วัน\n` +
+                       `-----------------\n` +
+                       `**กรุณาเข้าสู่ระบบหรือเช็ค Email เพื่อพิจารณา:**\n` +
+                       `${backdateText}${halfDayTextForLine}${attachmentText}\n`; // เพิ่ม halfDayTextForLine
+      sendLineMessage_(lineText);
+    } catch (err) {
+      console.error('LINE notify error:', err);
+    }
+
+    return createResponse(true, 'Leave request submitted successfully', {
+      employeeId: data.employeeId,
+      submissionTime: new Date(data.timestamp).toLocaleString('th-TH'),
+      leaveDays,
+      imageUrls: imageUrls
+    });
+
+  } catch (error) {
+    console.error('❌ Submit leave request error:', error);
+    return createResponse(false, 'Failed to submit leave request: ' + error.toString());
+  }
+}
+
+// ===== อีเมลยืนยันถึงพนักงาน =====
+function sendConfirmationEmail(data, leaveDays) {
+  const subject = 'ยืนยันการยื่นคำร้องขอลางาน - WC Leave Management';
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f8fafc;">
+      <div style="background-color: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <div style="width: 60px; height: 60px; background-color: #10b981; border-radius: 50%; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center;">
+            <span style="color: white; font-size: 24px;">✓</span>
+          </div>
+          <h2 style="color: #1f2937; margin: 0;">ยื่นคำร้องขอลางานสำเร็จ</h2>
+        </div>
+        <div style="background-color: #f0f9ff; padding: 20px; border-radius: 8px; margin: 20px 0;">
+          <h3 style="color: #0369a1; margin: 0 0 15px 0;">รายละเอียดการลา</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">รหัสพนักงาน:</td><td style="padding:8px 0; color:#1f2937;">${data.employeeId}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">ชื่อ-นามสกุล:</td><td style="padding:8px 0; color:#1f2937;">${data.fullName}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">แผนก:</td><td style="padding:8px 0; color:#1f2937;">${data.department || '-'}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">ประเภทการลา:</td><td style="padding:8px 0; color:#1f2937;">${data.leaveType}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">เหตุผลการลา:</td><td style="padding:8px 0; color:#1f2937;">${data.reason}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">วันที่ลา:</td><td style="padding:8px 0; color:#1f2937;">${formatDateThai(data.startDate)} ถึง ${formatDateThai(data.endDate)}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">จำนวนวัน:</td><td style="padding:8px 0; color:#7c3aed; font-weight:bold;">${leaveDays} วัน</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">สถานะ:</td>
+              <td style="padding:8px 0;">
+                <span style="background-color:#fef3c7; color:#92400e; padding:4px 12px; border-radius:20px; font-size:12px; font-weight:bold;">
+                  รอการอนุมัติ
+                </span>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div style="text-align:center; margin-top:30px; padding-top:20px; border-top:1px solid #e5e7eb;">
+          <p style="color:#6b7280; margin:0; font-size:12px;">
+            ระบบจัดการการลางาน - WC Leave Management System<br>
+            วันที่ยื่นคำร้อง: ${new Date(data.timestamp).toLocaleString('th-TH')}
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+  GmailApp.sendEmail(data.email, subject, '', { htmlBody: htmlBody, name: 'WC Leave Management System' });
+}
+
+// ===== อีเมลขออนุมัติถึงหัวหน้า =====
+function sendManagerApprovalEmail(data, leaveDays) {
+  const WEBAPP_URL = ScriptApp.getService().getUrl();
+  const q = encodeURIComponent;
+  const baseParams = `employeeId=${q(data.employeeId)}&timestamp=${q(data.timestamp)}&approvedBy=${q(data.managerName || DEFAULT_MANAGER_NAME)}`;
+
+  const backdateRemarkHtml = (data.backdateRemark && data.backdateRemark.trim() !== '')
+    ? `<tr><td style="padding:6px 0; color:#374151; font-weight:600;">หมายเหตุ:</td><td style="padding:6px 0; font-weight:700; color:#dc2626;">${data.backdateRemark}</td></tr>`
+    : '';
+
+  // เพิ่มการแสดงผล "ลาครึ่งวัน" ในอีเมล
+  // [แก้ไข] เพิ่มการแสดงผล "ลาครึ่งวัน" ในอีเมล
+const leaveDuration = data.leaveDuration || 'full';
+let halfDayText = '';
+if (leaveDuration === 'morning') {
+  halfDayText = 'ลาครึ่งวันเช้า (9:00 - 13:30)';
+} else if (leaveDuration === 'afternoon') {
+  halfDayText = 'ลาครึ่งวันบ่าย (13:30 - 18:00)';
+}
+
+const halfDayHtml = halfDayText
+  ? `<tr><td style="padding:6px 0; color:#374151; font-weight:600;">รูปแบบ:</td><td style="padding:6px 0; font-weight:700; color:#7c3aed;">⭐ ${halfDayText}</td></tr>`
+  : '';
+
+
+  const approveUrl = `${WEBAPP_URL}?action=quickApprove&${baseParams}&status=approved`;
+  const rejectUrl = `${WEBAPP_URL}?action=reviewLeave&${baseParams}&defaultStatus=rejected`;
+  const reviewUrl = `${WEBAPP_URL}?action=reviewLeave&${baseParams}`;
+
+  const attachmentHtml = (() => {
+    let urls = [];
+    if (Array.isArray(data.imageUrls)) {
+      urls = data.imageUrls;
+    } else {
+      const raw = String(data.imageUrl || '').trim();
+      if (raw) {
+        let parsed = null;
+        try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+        if (Array.isArray(parsed)) urls = parsed;
+        else urls = raw.split(/\n|,/).map(s => s.trim()).filter(Boolean);
+      }
+    }
+    if (urls.length === 0) return '';
+    const list = urls.map((u, i) => `<div style="margin:2px 0;"><a href="${u}" style="color:#2563eb;">ไฟล์ที่ ${i + 1}</a></div>`).join('');
+    return `<tr><td style="padding:6px 0; color:#374151; font-weight:600;">เอกสารแนบ</td><td style="padding:6px 0;">${list}</td></tr>`;
+  })();
+
+  const subject = 'ขออนุมัติคำร้องขอลางาน - WC Leave Management';
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 20px; background:#f8fafc">
+      <div style="background:#fff; padding:24px; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.06)">
+        <h2 style="margin:0 0 16px; color:#111827;"> คำร้องขอลางานใหม่ รอการอนุมัติ</h2>
+        <table style="width:100%; border-collapse:collapse; font-size:14px;">
+          <tr><td style="padding:6px 0; width:40%; color:#374151; font-weight:600;">รหัสพนักงาน</td><td style="padding:6px 0;">${data.employeeId}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">ชื่อ-นามสกุล</td><td style="padding:6px 0;">${data.fullName}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">แผนก</td><td style="padding:6px 0;">${data.department || '-'}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">ประเภทการลา</td><td style="padding:6px 0;">${data.leaveType}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">เหตุผลการลา</td><td style="padding:6px 0;">${data.reason || '-'}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">วันที่ลา</td><td style="padding:6px 0;">${formatDateThai(data.startDate)} ถึง ${formatDateThai(data.endDate)}</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">จำนวนวัน</td><td style="padding:6px 0; font-weight:700; color:#7c3aed;">${leaveDays} วัน</td></tr>
+          <tr><td style="padding:6px 0; color:#374151; font-weight:600;">สถานะ</td><td style="padding:6px 0;"><span style="background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:999px; font-weight:700;">รอการอนุมัติ</span></td></tr>
+          ${backdateRemarkHtml}
+          ${halfDayHtml}
+          ${attachmentHtml}
+        </table>
+        <div style="margin:24px 0 0; text-align:center;">
+          <a href="${approveUrl}" style="display:inline-block; padding:12px 24px; border-radius:8px; text-decoration:none; background:#059669; color:#fff; font-weight:700; margin:0 6px 8px;">✓ อนุมัติ</a>
+          <a href="${rejectUrl}" style="display:inline-block; padding:12px 24px; border-radius:8px; text-decoration:none; background:#dc2626; color:#fff; font-weight:700; margin:0 6px 8px;">✗ ไม่อนุมัติ</a>
+        </div>
+        <div style="text-align:center; margin-top:8px;">
+          <a href="${reviewUrl}" style="color:#6b7280; font-size:13px; text-decoration:underline;">ดูรายละเอียดเพิ่มเติม / แก้ไขหมายเหตุ</a>
+        </div>
+      </div>
+    </div>
+  `;
+  GmailApp.sendEmail(data.managerEmail || DEFAULT_MANAGER_EMAIL, subject, '', { htmlBody, name: 'WC Leave Management System' });
+}
+
+// ===== หน้า Review =====
+// ===== [แก้ไข] หน้า Review (เพิ่มการดึงข้อมูลมาแสดงผล) =====
+function renderReviewPage(e) {
+  try {
+    const employeeId = e.parameter.employeeId || '';
+    const timestamp = e.parameter.timestamp || '';
+    const approvedBy = e.parameter.approvedBy || DEFAULT_MANAGER_NAME;
+    const postUrl = ScriptApp.getService().getUrl();
+
+    // ----------------------------------------------------
+    // 1. [เพิ่ม] ส่วนดึงข้อมูลใบลา
+    // ----------------------------------------------------
+    let leaveData = null;
+    let detailsHtml = '';
+    let statusStyle = '';
+    let rowData = null;
+
+    try {
+      const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
+      const data = sheet.getDataRange().getValues();
+      const headers = data[0];
+
+      let targetRowIndex = -1;
+      let paramTimestamp = null;
+      if (timestamp) {
+        try { paramTimestamp = new Date(timestamp); } catch (e) { }
+      }
+
+      for (let i = 1; i < data.length; i++) {
+        const rowEmployeeId = data[i][0] ? data[i][0].toString().trim() : '';
+        if (rowEmployeeId === employeeId.trim()) {
+          const rowTimestampObj = data[i][11]; // คอลัมน์ "วันที่ยื่นคำร้อง"
+          if (rowTimestampObj && rowTimestampObj.getTime && paramTimestamp) {
+            if (Math.abs(rowTimestampObj.getTime() - paramTimestamp.getTime()) < 1000) {
+              targetRowIndex = i;
+              break;
+            }
+          } else {
+            const rowTimestampStr = data[i][11] ? data[i][11].toString() : '';
+            if (timestamp && rowTimestampStr.includes(timestamp)) {
+              targetRowIndex = i;
+              break;
+            }
+          }
+        }
+      }
+
+      if (targetRowIndex === -1) {
+        throw new Error('ไม่พบข้อมูลคำร้องขอลา (ID: ' + employeeId + ') หรืออาจถูกดำเนินการไปแล้ว');
+      }
+
+      // ดึงข้อมูลจากแถวที่พบ
+      rowData = data[targetRowIndex];
+      const h = (colName) => {
+        const index = headers.indexOf(colName);
+        return index > -1 ? rowData[index] : '';
+      };
+
+      leaveData = {
+        employeeId: h('รหัสพนักงาน'),
+        fullName: h('ชื่อ-นามสกุล'),
+        department: h('แผนก') || '-',
+        leaveType: h('ประเภทการลา'),
+        reason: h('เหตุผลการลา') || '-',
+        startDate: h('วันที่เริ่มลา'),
+        endDate: h('วันที่สิ้นสุดการลา'),
+        leaveDays: h('จำนวนวัน'),
+        status: h('สถานะ'),
+        halfDay: h('รายละเอียดครึ่งวัน'),
+        imageUrl: h('รูปภาพ'),
+        backdateRemark: h('หมายเหตุลาย้อนหลัง')
+      };
+
+      // ----------------------------------------------------
+      // 2. [เพิ่ม] สร้าง HTML แสดงรายละเอียด
+      // ----------------------------------------------------
+      
+      // (ส่วนเสริม) จัดการลิงก์เอกสารแนบ
+      let attachmentHtml = '';
+      if (leaveData.imageUrl && leaveData.imageUrl.trim()) {
+        const urls = leaveData.imageUrl.split('\n').filter(url => url.trim());
+        if (urls.length > 0) {
+          const links = urls.map((u, i) => `<a href="${u}" target="_blank" rel="noopener noreferrer">ไฟล์ที่ ${i + 1}</a>`).join('<br>');
+          attachmentHtml = `<tr><td class="label">เอกสารแนบ:</td><td>${links}</td></tr>`;
+        }
+      }
+
+      // (ส่วนเสริม) จัดการลาย้อนหลัง
+      let backdateHtml = '';
+      if (leaveData.backdateRemark && leaveData.backdateRemark.trim()) {
+        backdateHtml = `<tr><td class="label">หมายเหตุ:</td><td style="color: #dc2626; font-weight: 700;">${leaveData.backdateRemark}</td></tr>`;
+      }
+
+      // (ส่วนเสริม) จัดการลาครึ่งวัน (แบบเดียวกับในอีเมล)
+      let halfDayHtml = '';
+      if (leaveData.halfDay && leaveData.halfDay.trim()) {
+        halfDayHtml = `<tr><td class="label">รูปแบบ:</td><td style="color: #7c3aed; font-weight: 700;">⭐ ${leaveData.halfDay}</td></tr>`;
+      }
+      
+      // (ส่วนเสริม) กำหนดสีสถานะ
+      if (leaveData.status === 'อนุมัติ') {
+        statusStyle = 'background:#059669; color:#fff;';
+      } else if (leaveData.status === 'ไม่อนุมัติ') {
+        statusStyle = 'background:#dc2626; color:#fff;';
+      } else {
+        statusStyle = 'background:#fef3c7; color:#92400e;';
+      }
+
+      detailsHtml = `
+      <div class="card details-card">
+        <h2>${leaveData.fullName}</h2>
+        <p>รหัสพนักงาน: ${leaveData.employeeId}</p>
+        
+        <table class="details-table">
+          <tr><td class="label">แผนก:</td><td>${leaveData.department}</td></tr>
+          <tr><td class="label">ประเภทการลา:</td><td>${leaveData.leaveType}</td></tr>
+          <tr><td class="label">เหตุผลการลา:</td><td>${leaveData.reason}</td></tr>
+          <tr><td class="label">วันที่ลา:</td><td>${formatDateThai(leaveData.startDate)} ถึง ${formatDateThai(leaveData.endDate)}</td></tr>
+          <tr><td class="label">จำนวนวัน:</td><td style="color: #7c3aed; font-weight: 700;">${leaveData.leaveDays} วัน</td></tr>
+          <tr><td class="label">สถานะ:</td><td><span class="status-tag" style="${statusStyle}">${leaveData.status}</span></td></tr>
+          ${halfDayHtml}
+          ${backdateHtml}
+          ${attachmentHtml}
+        </table>
+      </div>
+      `;
+
+    } catch (err) {
+      console.error('RenderReviewPage (Data Fetch) Error:', err);
+      // ถ้าหาไม่เจอ ให้แสดงข้อผิดพลาด แต่ยังแสดงฟอร์ม (เผื่อเป็นเคสข้อมูลเก่า)
+      detailsHtml = `
+      <div class="card details-card" style="background-color: #fef2f2; border: 1px solid #ef4444;">
+        <h2 style="color: #b91c1c;">เกิดข้อผิดพลาดในการดึงข้อมูล</h2>
+        <p style="color: #b91c1c;">${err.toString()}</p>
+        <p class="muted">อย่างไรก็ตาม คุณยังสามารถอนุมัติ/ไม่อนุมัติได้ หากทราบข้อมูลอยู่แล้ว</p>
+      </div>`;
+    }
+    
+    // ----------------------------------------------------
+    // 3. [คงเดิม] ส่วนสร้างปุ่มและสคริปต์
+    // ----------------------------------------------------
+    const defaultStatus = e.parameter.defaultStatus || '';
+    let actionButtonsHTML = '';
+    let scriptBlockJS = '';
+
+    // (ส่วนนี้เหมือนเดิม)
+    if (defaultStatus === 'rejected') {
+      actionButtonsHTML = `
+        <button class="reject" name="status" value="rejected">ยืนยัน (ไม่อนุมัติ)</button>
+        <button type="button" class="cancel" onclick="window.close();" title="ปิดหน้านี้">ยกเลิก</button>
+        <p class="muted" style="width:100%; text-align:center; margin-top:10px;">*กรุณาใส่เหตุผลในช่องด้านบนก่อนกดยืนยัน</p>
+      `;
+      scriptBlockJS = `
+        const rejectBtn = document.querySelector('button.reject');
+        const cancelBtn = document.querySelector('button.cancel');
+        const form = document.getElementById('reviewForm');
+        if (rejectBtn) {
+          rejectBtn.addEventListener('click', function(e){
+            const txt = document.querySelector('textarea[name="remark"]').value.trim();
+            if(!txt){
+              if(!confirm('คุณกำลังจะ "ไม่อนุมัติ" โดยไม่ใส่เหตุผล แน่ใจหรือไม่?')) { e.preventDefault(); }
+            }
+          });
+        }
+        if (form) {
+          form.addEventListener('submit', function(e) {
+            if (rejectBtn) { rejectBtn.innerHTML = '⏳ กำลังดำเนินการ...'; }
+            if (cancelBtn) { cancelBtn.disabled = true; }
+          });
+        }
+      `;
+    } else {
+      actionButtonsHTML = `
+        <button class="approve" name="status" value="approved">อนุมัติ</button>
+        <button class="reject" name="status" value="rejected">ไม่อนุมัติ</button>
+      `;
+      scriptBlockJS = `
+        const approveBtn = document.querySelector('button.approve');
+        const rejectBtn = document.querySelector('button.reject');
+        const form = document.getElementById('reviewForm');
+        if (rejectBtn) {
+          rejectBtn.addEventListener('click', function(e){
+            const txt = document.querySelector('textarea[name="remark"]').value.trim();
+            if(!txt){
+              if(!confirm('ไม่ใส่เหตุผลในการไม่อนุมัติ แน่ใจหรือไม่?')) { e.preventDefault(); }
+            }
+          });
+        }
+        if (form) {
+          form.addEventListener('submit', function(e) {
+            const clickedButton = e.submitter || document.activeElement;
+            if (clickedButton === approveBtn) {
+              approveBtn.innerHTML = '⏳ กำลังดำเนินการ...'; if (rejectBtn) rejectBtn.disabled = true;
+            } else if (clickedButton === rejectBtn) {
+              rejectBtn.innerHTML = '⏳ กำลังดำเนินการ...'; if (approveBtn) approveBtn.disabled = true;
+            }
+          });
+        }
+      `;
+    }
+
+    // ----------------------------------------------------
+    // 4. [แก้ไข] ประกอบ HTML, CSS, JS
+    // ----------------------------------------------------
+    const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>ตรวจสอบคำร้องขอลางาน</title>
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <style>
+        body{font-family:Arial, sans-serif;background:#f3f4f6;margin:0;padding:20px}
+        .card{max-width:720px;margin:0 auto 16px;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:24px}
+        h2{margin:0 0 16px;color:#111827}
+        .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        label{font-weight:600;color:#374151;font-size:14px}
+        input[type="text"], textarea, select {width:100%;box-sizing:border-box;padding:10px;border:1px solid #e5e7eb;border-radius:8px}
+        textarea{min-height:100px}
+        .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+        button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}
+        button:disabled{opacity:0.7;cursor:not-allowed;}
+        .approve{background:#059669;color:#fff}
+        .reject{background:#dc2626;color:#fff}
+        .cancel{background:#6b7280;color:#fff}
+        .muted{color:#6b7280;font-size:12px;margin-top:8px}
+        
+        /* [เพิ่ม] CSS สำหรับการ์ดรายละเอียด */
+        .details-card { background-color: #f7faff; border: 1px solid #dbeafe; }
+        .details-card h2 { color: #1e3a8a; }
+        .details-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .details-table td { padding: 8px 4px; vertical-align: top; border-bottom: 1px solid #e5e7eb; }
+        .details-table tr:last-child td { border-bottom: none; }
+        .details-table .label { font-weight: 600; color: #374151; width: 100px; }
+        .status-tag { padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+
+      ${detailsHtml}
+
+      <div class="card">
+        <h2>${(rowData && rowData[12] !== 'รออนุมัติ') ? 'ดูผลการอนุมัติ (ดำเนินการแล้ว)' : 'ตรวจสอบคำร้องขอลางาน'}</h2>
+        
+        ${(rowData && rowData[12] !== 'รออนุมัติ') 
+          ? `<p style="font-size: 16px; color: #1e3a8a; font-weight: 700;">คำร้องนี้ถูก [${rowData[12]}] ไปแล้ว โดย ${rowData[13] || 'ไม่ทราบ'} เมื่อ ${formatDateThai(rowData[14])}</p>`
+          : `
+        <form id="reviewForm" method="post" action="${postUrl}" target="_top">
+          <input type="hidden" name="action" value="updateLeaveStatus" />
+          <input type="hidden" name="responseType" value="html" />
+          <input type="hidden" name="employeeId" value="${employeeId}" />
+          <input type="hidden" name="timestamp" value="${timestamp}" />
+          <div class="row">
+            <div>
+              <label>ผู้อนุมัติ</label>
+              <input type="text" name="approvedBy" value="${approvedBy}" required />
+            </div>
+            <div>
+              <label>วันที่อนุมัติ</label>
+              <input type="text" name="approvedDate" value="${Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss")}" />
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <label>เหตุผล / หมายเหตุ</label>
+            <textarea name="remark" placeholder="เหตุผลประกอบการอนุมัติหรือไม่อนุมัติ (ถ้ามี)"></textarea>
+          </div>
+          <div class="actions">${actionButtonsHTML}</div>
+          <div class="muted">เมื่อส่งแล้ว สถานะในชีตจะถูกอัปเดต และระบบจะอีเมลแจ้งผลไปยังพนักงานทันที</div>
+        </form>
+        `}
+      </div>
+
+      <script>${scriptBlockJS}</script>
+    </body>
+    </html>
+    `;
+    return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+
+  } catch (err) {
+    console.error('RenderReviewPage (Main) Error:', err);
+    return HtmlService.createHtmlOutput(
+      `<html><body><h2>เกิดข้อผิดพลาดร้ายแรง</h2><p>${err.toString()}</p></body></html>`
+    );
+  }
+}
+
+// ===== ดึงข้อมูลการลาทั้งหมด =====
+function getAllLeaves(e) {
+  try {
+    const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
+    if (!sheet) return createResponse(false, 'Sheet not found');
+
+    const data = sheet.getDataRange().getValues();
+    if (data.length <= 1) return createResponse(true, 'No leave records found', []);
+
+    const headers = data[0];
+    const rows = data.slice(1);
+
+    const leaveRecords = rows.map((row, index) => {
+      const record = {};
+      headers.forEach((h, i) => record[h] = row[i]);
+      record.id = `leave_${index}_${Date.now()}`;
+      record.employeeId = row[0] || '';
+      record.fullName = row[1] || '';
+      record.department = row[2] || '';
+      record.position = row[3] || '';
+      record.startDate = row[4] || '';
+      record.endDate = row[5] || '';
+      record.leaveType = row[6] || '';
+      record.reason = row[7] || '';
+      record.email = row[8] || '';
+      record.phone = row[9] || '';
+      record.imageUrl = row[10] || '';
+      record.timestamp = row[11] || '';
+      record.status = row[12] || 'รอการอนุมัติ';
+      record.approvedBy = row[13] || '';
+      record.approvedDate = row[14] || '';
+      const managerRemark = row[15] || '';
+      const backdateRemark = row[17] || '';
+      record.remark = [managerRemark, backdateRemark].filter(Boolean).join(' | ');
+      return record;
+    });
+
+    leaveRecords.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+    return createResponse(true, 'All leave records retrieved', leaveRecords);
+  } catch (error) {
+    console.error('Get all leaves error:', error);
+    return createResponse(false, 'Failed to get all leaves: ' + error.toString());
+  }
+}
+
+// ===== Utility: คำนวณชื่อชีตสรุป =====
+function _resolveEmpTypeFromId(employeeId) {
+  if (!employeeId) return 'WC';
+  const p = employeeId.toString().trim().substring(0,2).toUpperCase();
+  return (p === 'CM') ? 'CM' : 'WC';
+}
+function _summarySheetName(empType, fallbackEmpId) {
+  const t = (empType || _resolveEmpTypeFromId(fallbackEmpId || '')).toUpperCase();
+  return t === 'CM' ? 'Summary_CM' : 'Summary_WC';
+}
+
+// ===== ดึงวันลาคงเหลือจากชีต Summary =====
+function getLeaveBalance(e) {
+  try {
+    const employeeId = e.parameter.employeeId;
+    const empType = (e.parameter.empType || '').toUpperCase();
+    if (!employeeId) return createResponse(false, 'Employee ID is required');
+
+    const sheetName = _summarySheetName(empType, employeeId);
+    const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(sheetName);
+    if (!sheet) return createResponse(false, sheetName + ' sheet not found');
+
+    const data = sheet.getDataRange().getValues();
+    const rows = data.slice(1);
+    const employeeRow = rows.find(row => (row[0] ? row[0].toString().trim() : '') === employeeId.trim());
+    if (!employeeRow) return createResponse(false, 'Employee not found', null);
+
+    const fullName      = employeeRow[7] || '';
+    const department    = employeeRow[8] || '';
+    const position      = employeeRow[9] || '';
+    const personalLeave = employeeRow[5] || 0;
+    const sickLeave     = employeeRow[6] || 0;
+
+    return createResponse(true, 'Leave balance retrieved', {
+      employeeId, fullName, department, position, personalLeave, sickLeave, empType: sheetName.endsWith('_CM') ? 'CM' : 'WC'
+    });
+  } catch (error) {
+    console.error('Get leave balance error:', error);
+    return createResponse(false, 'Failed to get leave balance: ' + error.toString());
+  }
+}
+
+
+// ===== ดึงรายชื่อพนักงาน (สำหรับหน้าเว็บ) =====
+// (โค้ดที่คัดลอกมาจาก app_scriptv9.10.txt)
+function listEmployees(e) {
+  try {
+    const empType = (e && e.parameter && e.parameter.empType ? e.parameter.empType : '').toUpperCase();
+    const ss = SpreadsheetApp.openById(SHEET_ID); // [อ้างอิง source: 407]
+    const sheetName = _summarySheetName(empType); // [อ้างอิง source: 407]
+    const sheet = ss.getSheetByName(sheetName); // [อ้างอิง source: 408]
+    if (!sheet) return createResponse(false, sheetName + ' sheet not found', []); // [อ้างอิง source: 408]
+
+    const data = sheet.getDataRange().getValues(); // [อ้างอิง source: 409]
+    if (data.length <= 1) return createResponse(true, 'No employees', []); // [อ้างอิง source: 409]
+
+    const items = data.slice(1) // [อ้างอิง source: 409]
+      .filter(r => (r[0] || '').toString().trim() !== '') // [อ้างอิง source: 409]
+      .map(r => ({
+        employeeId: (r[0] || '').toString().trim(),
+        fullName: r[7] || '', // [อ้างอิง source: 410]
+        department: r[8] || '', // [อ้างอิง source: 410]
+        position: r[9] || '', // [อ้างอิง source: 410]
+        personalLeave: r[5] || 0, // [อ้างอิง source: 410]
+        sickLeave: r[6] || 0, // [อ้างอิง source: 410]
+        empType: sheetName.endsWith('_CM') ? 'CM' : 'WC' // [อ้างอิง source: 410]
+      }))
+      .sort((a,b)=>a.employeeId.localeCompare(b.employeeId,'th')); // [อ้างอิง source: 410]
+    return createResponse(true, 'Employees listed', items); // [อ้างอิง source: 411]
+  } catch (err) {
+    return createResponse(false, 'Failed to list employees: ' + err); // [อ้างอิง source: 412]
+  }
+}
+// ===== อัปเดตสถานะการลา =====
+function updateLeaveStatus(e) {
+  try {
+    const employeeId = e.parameter.employeeId || e.parameters.employeeId?.[0];
+    const timestamp = e.parameter.timestamp || e.parameters.timestamp?.[0];
+    const newStatus = e.parameter.status || e.parameters.status?.[0];
+    const approvedBy = e.parameter.approvedBy || e.parameters.approvedBy?.[0];
+    const approvedDate = e.parameter.approvedDate || e.parameters.approvedDate?.[0];
+    const remark = e.parameter.remark || e.parameters.remark?.[0] || '';
+
+    if (!employeeId || !newStatus) return createResponse(false, 'Missing required parameters');
+
+    const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
+    if (!sheet) return createResponse(false, 'Sheet not found');
+
+    const data = sheet.getDataRange().getValues();
+    const headers = data[0];
+
+    const statusColIndex = headers.indexOf('สถานะ') + 1;
+    const approvedByColIndex = headers.indexOf('อนุมัติโดย') + 1;
+    const approvedDateColIndex = headers.indexOf('วันที่อนุมัติ') + 1;
+    const noteColIndex = headers.indexOf('หมายเหตุ') + 1;
+
+    if (statusColIndex === 0) return createResponse(false, 'Status column not found');
+
+    // หาแถวเป้าหมาย
+    let targetRow = -1;
+    let paramTimestamp = null;
+    if (timestamp) {
+      try { paramTimestamp = new Date(timestamp); } catch (e) { console.error('Invalid timestamp parameter: ' + timestamp); }
+    }
+    for (let i = 1; i < data.length; i++) {
+      const rowEmployeeId = data[i][0] ? data[i][0].toString().trim() : '';
+      if (rowEmployeeId === employeeId.trim()) {
+        if (!paramTimestamp) { targetRow = i + 1; break; }
+        const rowTimestampObj = data[i][11];
+        if (rowTimestampObj && rowTimestampObj.getTime && paramTimestamp) {
+          if (Math.abs(rowTimestampObj.getTime() - paramTimestamp.getTime()) < 1000) { targetRow = i + 1; break; }
+        } else {
+          const rowTimestampStr = data[i][11] ? data[i][11].toString() : '';
+          if (rowTimestampStr.includes(timestamp)) { targetRow = i + 1; break; }
+        }
+      }
+    }
+    if (targetRow === -1) return createResponse(false, 'Leave record not found');
+
+    const statusText = newStatus === 'approved' ? 'อนุมัติ' :
+                      newStatus === 'rejected' ? 'ไม่อนุมัติ' : 'รอการอนุมัติ';
+    sheet.getRange(targetRow, statusColIndex).setValue(statusText);
+    if (approvedByColIndex > 0 && approvedBy) sheet.getRange(targetRow, approvedByColIndex).setValue(approvedBy);
+    if (approvedDateColIndex > 0 && approvedDate) sheet.getRange(targetRow, approvedDateColIndex).setValue(new Date(approvedDate));
+    if (noteColIndex > 0) {
+      const prev = sheet.getRange(targetRow, noteColIndex).getValue() || '';
+      const merged = remark ? (prev ? `${prev}\nเหตุผลหัวหน้า: ${remark}` : `เหตุผลหัวหน้า: ${remark}`) : prev;
+      sheet.getRange(targetRow, noteColIndex).setValue(merged);
+    }
+
+    const statusCell = sheet.getRange(targetRow, statusColIndex);
+    if (newStatus === 'approved') statusCell.setBackground('#d1fae5').setFontColor('#065f46');
+    else if (newStatus === 'rejected') statusCell.setBackground('#fee2e2').setFontColor('#991b1b');
+    else statusCell.setBackground('#fff3cd').setFontColor('#856404');
+    statusCell.setHorizontalAlignment('center').setFontWeight('bold');
+
+    // ส่งอีเมลแจ้งผล
+    try {
+      const row = data[targetRow - 1];
+      const employeeData = {
+        employeeId: row[0],
+        fullName: row[1],
+        email: row[8],
+        leaveType: row[6],
+        startDate: row[4],
+        endDate: row[5],
+        reason: row[7]
+      };
+      sendStatusUpdateEmail(employeeData, statusText, approvedBy, remark);
+    } catch (emailError) {
+      console.error('Failed to send status update email:', emailError);
+    }
+
+    return createResponse(true, 'Leave status updated successfully');
+  } catch (error) {
+    console.error('Update leave status error:', error);
+    return createResponse(false, 'Failed to update leave status: ' + error.toString());
+  }
+}
+
+// ===== อีเมลแจ้งผลการอนุมัติ =====
+function sendStatusUpdateEmail(employeeData, status, approvedBy, managerRemark) {
+  const isApproved = status === 'อนุมัติ';
+  const subject = `แจ้งผลการ${status}คำร้องขอลางาน - WC Leave Management`;
+  const statusColor = isApproved ? '#10b981' : '#ef4444';
+  const statusBgColor = isApproved ? '#ecfdf5' : '#fef2f2';
+  const statusIcon = isApproved ? '✅' : '❌';
+
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f8fafc;">
+      <div style="background-color: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <div style="width: 60px; height: 60px; background-color: ${statusColor}; border-radius: 50%; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center;">
+            <span style="color: white; font-size: 24px;">${statusIcon}</span>
+          </div>
+          <h2 style="color: #1f2937; margin: 0;">คำร้องขอลางานของคุณ${status}แล้ว</h2>
+        </div>
+        <div style="background-color: ${statusBgColor}; padding: 20px; border-radius: 8px; margin: 20px 0;">
+          <h3 style="color: ${statusColor}; margin: 0 0 15px 0;">รายละเอียดการลา</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">รหัสพนักงาน:</td><td style="padding:8px 0; color:#1f2937;">${employeeData.employeeId}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">ชื่อ-นามสกุล:</td><td style="padding:8px 0; color:#1f2937;">${employeeData.fullName}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">ประเภทการลา:</td><td style="padding:8px 0; color:#1f2937;">${employeeData.leaveType}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">เหตุผลการลา:</td><td style="padding:8px 0; color:#1f2937;">${employeeData.reason || '-'}</td></tr>
+            <tr><td style="padding:8px 0; color:#374151; font-weight:bold;">วันที่ลา:</td><td style="padding:8px 0; color:#1f2937;">${formatDateThai(employeeData.startDate)} ถึง ${formatDateThai(employeeData.endDate)}</td></tr>
+            <tr>
+              <td style="padding:8px 0; color:#374151; font-weight:bold;">สถานะ:</td>
+              <td style="padding:8px 0;">
+                <span style="background-color: ${statusColor}; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: bold;">
+                  ${status}
+                </span>
+              </td>
+            </tr>
+            ${approvedBy ? `<tr><td style="padding:8px 0; color:#374151; font-weight:bold;">อนุมัติโดย:</td><td style="padding:8px 0; color:#1f2937;">${approvedBy}</td></tr>` : ''}
+            ${managerRemark ? `<tr><td style="padding:8px 0; color:#374151; font-weight:bold;">เหตุผลหัวหน้า:</td><td style="padding:8px 0; color:#1f2937;">${managerRemark}</td></tr>` : ''}
+          </table>
+        </div>
+        <div style="background-color: #f0f9ff; padding: 15px; border-radius: 8px; margin: 20px 0;">
+          <p style="color: #0369a1; margin: 0; font-size: 14px;">
+            <strong>📋 หมายเหตุ:</strong><br>
+            ${isApproved
+              ? '• คุณสามารถลางานตามวันที่ที่ระบุได้<br>• กรุณาแจ้งหัวหน้างานก่อนวันลาอีกครั้ง<br>• หากมีการเปลี่ยนแปลง กรุณาติดต่อ HR'
+              : '• หากมีข้อสงสัยเกี่ยวกับการไม่อนุมัติ กรุณาติดต่อ HR<br>• คุณสามารถยื่นคำร้องใหม่ได้หากจำเป็น<br>• ตรวจสอบเงื่อนไขการลาและยื่นคำร้องใหม่'}
+          </p>
+        </div>
+        <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+          <p style="color: #6b7280; margin: 0; font-size: 12px;">
+            ระบบจัดการการลางาน - WC Leave Management System<br>
+            วันที่แจ้งผล: ${new Date().toLocaleString('th-TH')}
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+  GmailApp.sendEmail(employeeData.email, subject, '', { htmlBody: htmlBody, name: 'WC Leave Management System' });
+}
+
+// ===== LINE Messaging API (ปรับปรุงให้ส่งได้หลายคน) =====
+function sendLineMessage_(text) {
+  // 1. ดึงค่า Token และ ID ผู้รับ (ที่อาจมีหลายคน) จาก Properties
+  const token = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_TOKEN'); // [อ้างอิง source: 224]
+  const toIdsString = PropertiesService.getScriptProperties().getProperty('LINE_TO_ID'); // [อ้างอิง source: 224]
+
+  // 2. ตรวจสอบว่าตั้งค่าไว้หรือไม่
+  if (!token || !toIdsString) { // [อ้างอิง source: 224]
+    throw new Error('ต้องตั้งค่า Script properties: LINE_CHANNEL_TOKEN และ LINE_TO_ID ให้เรียบร้อย');
+  }
+
+  // 3. แยก User ID ที่คั่นด้วย , ออกเป็น Array
+  // .map(id => id.trim()) เพื่อลบช่องว่างหน้า-หลัง (ถ้าเผลอใส่)
+  // .filter(id => id) เพื่อกรองค่าว่างทิ้ง (ถ้าเผลอกด ,,)
+  const userIds = toIdsString.split(',').map(id => id.trim()).filter(id => id);
+
+  if (userIds.length === 0) {
+    console.error('ไม่พบ LINE_TO_ID ที่ถูกต้องใน Script Properties');
+    return; // ไม่ต้องทำอะไรต่อ
+  }
+
+  const url = 'https://api.line.me/v2/bot/message/push';
+
+  // 4. วนลูปส่งข้อความ (Push) ไปทีละ User ID
+  userIds.forEach(userId => {
+    // ใช้ try...catch ครอบในลูป
+    // หากส่งหาคนใดคนหนึ่งไม่สำเร็จ (เช่น บอทถูกบล็อก) 
+    // โค้ดจะไม่หยุดทำงาน และจะพยายามส่งให้คนถัดไป
+    try {
+      const payload = {
+        to: userId, // ใช้ User ID ของแต่ละคนในลูป
+        messages: [{ type: 'text', text: String(text).slice(0, 4900) }]
+      };
+
+      const res = UrlFetchApp.fetch(url, {
+        method: 'post',
+        muteHttpExceptions: true,
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8', // [อ้างอิง source: 225]
+          'Authorization': 'Bearer ' + token, // [อ้างอิง source: 225]
+        },
+        payload: JSON.stringify(payload), // [อ้างอิง source: 225]
+      });
+
+      const code = res.getResponseCode(); // [อ้างอิง source: 226]
+      if (code < 200 || code >= 300) { // [อ้างอิง source: 227]
+        console.error(`LINE API error for ${userId} - ${code}: ${res.getContentText()}`);
+      } else {
+        console.log(`Successfully sent LINE message to ${userId}`);
+      }
+    } catch (err) {
+      console.error(`Failed to send LINE message to ${userId}: ${err.toString()}`);
+    }
+  });
+}
+
+// ===== สร้าง response JSON =====
+function createResponse(success, message, data = null) {
+  const response = { success, message, timestamp: new Date().toISOString() };
+  if (data !== null) response.data = data;
+  return ContentService.createTextOutput(JSON.stringify(response))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ===== จัดรูปแบบวันที่ไทย =====
+function formatDateThai(dateString) {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  const options = { year: 'numeric', month: 'long', day: 'numeric', locale: 'th-TH' };
+  return date.toLocaleDateString('th-TH', options);
+}
+
+// ===== ทดสอบการเชื่อมต่อ =====
+function testScript() {
+  console.log('Testing Google Apps Script...');
+  try {
+    const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
+    if (sheet) {
+      console.log('✅ Google Sheets connection successful');
+      console.log('Sheet name:', sheet.getName());
+      console.log('Last row:', sheet.getLastRow());
+    } else {
+      console.log('❌ Sheet not found, will be created when first data is submitted');
+    }
+  } catch (error) { console.error('❌ Google Sheets connection failed:', error); }
+
+  try {
+    const folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
+    console.log('✅ Google Drive connection successful');
+    console.log('Folder name:', folder.getName());
+  } catch (error) { console.error('❌ Google Drive connection failed:', error); }
+
+  console.log('Test completed!');
+}
+
+// ===== ทดสอบส่ง LINE =====
+function testSendLine() {
+  sendLineMessage_('ทดสอบส่งแจ้งเตือนไป LINE จาก Apps Script ✅');
+}
+
+// ===== ตั้งค่าเริ่มต้นชีต =====
+function setupInitialSheet() {
+  try {
+    const spreadsheet = SpreadsheetApp.openById(SHEET_ID);
+    let sheet = spreadsheet.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(SHEET_NAME);
+      console.log('Created new sheet:', SHEET_NAME);
+    }
+
+    if (sheet.getLastRow() === 0) {
+      const headers = [
+        'รหัสพนักงาน','ชื่อ-นามสกุล','แผนก','ตำแหน่ง',
+        'วันที่เริ่มลา','วันที่สิ้นสุดการลา','ประเภทการลา','เหตุผลการลา',
+        'อีเมล','เบอร์โทรติดต่อ','รูปภาพ','วันที่ยื่นคำร้อง','สถานะ',
+        'อนุมัติโดย','วันที่อนุมัติ','หมายเหตุ','จำนวนวัน','หมายเหตุลาย้อนหลัง','เบอร์สำรอง',
+
+        // ===== [EDIT] เพิ่มคอลัมน์ใหม่สำหรับ "ลาครึ่งวัน" (ต้องตรงกับใน submitLeaveRequest) =====
+        'รายละเอียดครึ่งวัน'
+        // ==============================================================================
+      ];
+      sheet.getRange(1,1,1,headers.length).setValues([headers]);
+      const headerRange = sheet.getRange(1,1,1,headers.length);
+      headerRange.setBackground('#4285f4').setFontColor('white').setFontWeight('bold').setHorizontalAlignment('center').setWrap(true);
+
+      // ===== [EDIT] แก้ไขจำนวนคอลัมน์จาก 19 เป็น 20 และเพิ่มความกว้างของคอลัมน์ใหม่ (100) =====
+      [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].forEach((col, i) => {
+        sheet.setColumnWidth(col, [120,200,120,150,120,120,150,300,200,120,200,150,120,150,150,200,100,150,150,220][i]);
+      });
+      // =================================================================================
+      console.log('Headers added and formatted successfully');
+    }
+
+    console.log('Sheet setup completed successfully');
+    return true;
+  } catch (error) {
+    console.error('Setup initial sheet error:', error);
+    return false;
+  }
+}

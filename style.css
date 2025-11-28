@@ -1,0 +1,86 @@
+/* Base Styles */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { width: 100%; overflow-x: hidden; }
+
+/* Animations */
+.fade-in { animation: fadeIn 0.5s ease-in; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+body {
+    box-sizing: border-box;
+}
+
+/* Animations */
+.fade-in {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { 
+        opacity: 0; 
+        transform: translateY(20px); 
+    }
+    to { 
+        opacity: 1; 
+        transform: translateY(0); 
+    }
+}
+
+.loading {
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #6b7280;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Logo Styles */
+.logo {
+    width: 50px;
+    height: auto;
+    margin-top: -5px;
+    border-radius: 10px;
+}
+
+.chart-embed {
+  background: #fff;
+}
+.chart-section {
+  text-align: center;
+  margin-top: 20px;
+}
+
+.chart-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 10px;
+}
+
+.chart-container {
+  display: flex;
+  justify-content: center; /* จัดให้อยู่กึ่งกลางแนวนอน */
+  align-items: center;
+  width: 100%;
+}
+
+.chart-container iframe {
+  width: 80%; /* ปรับขนาดกราฟให้สวยงาม */
+  max-width: 900px; /* จำกัดความกว้างสูงสุด */
+  height: 450px;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.08);
+}
+
+

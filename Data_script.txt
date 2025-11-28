@@ -1,0 +1,79 @@
+/**
+ * ฟังก์ชันสำหรับดึงข้อมูลพนักงาน (เวอร์ชันดัดแปลง - ไม่เอา Prefix)
+ * @param {string} employeeId - รหัสพนักงานที่ต้องการค้นหา
+ * @returns {ContentService.TextOutput} - ข้อมูลพนักงานในรูปแบบ JSON
+ */
+function getEmployeeData(employeeId) {
+try {
+    const ss = SpreadsheetApp.openById('1lXhVuBiJ213XBakCoO4QtfI0BW2mks1jtMb8tEri9to');
+    
+    // !!! สำคัญ: แก้ 'G21' ให้เป็นชื่อชีตจริงของคุณ
+    const sheet = ss.getSheetByName('WC_DB'); 
+
+    if (!sheet) {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: false,
+        message: 'ไม่พบชีตฐานข้อมูล (โปรดตรวจสอบชื่อชีตในโค้ด)'
+      })).setMimeType(ContentService.MimeType.JSON);
+}
+
+    const data = sheet.getDataRange().getValues();
+    const headers = data[0].map(h => h.trim());
+
+    // --- เอา 'Prefix' ออกจากการค้นหาคอลัมน์ ---
+    const employeeIdCol = headers.indexOf('Employee_ID');
+    const firstNameCol = headers.indexOf('FirstName');
+    const lastNameCol = headers.indexOf('LastName');
+    const departmentCol = headers.indexOf('Department');
+    const positionCol = headers.indexOf('Position');
+    const emailCol = headers.indexOf('PrimaryEmail');
+    const phoneCol = headers.indexOf('PrimaryPhone');
+
+    // --- เอา 'Prefix' ออกจากการตรวจสอบ ---
+    if ([employeeIdCol, firstNameCol, lastNameCol, departmentCol, positionCol, emailCol, phoneCol].includes(-1)) {
+        return ContentService.createTextOutput(JSON.stringify({
+        success: false,
+        message: 'โครงสร้างคอลัมน์ในชีตไม่ถูกต้อง (โปรดตรวจสอบ Employee_ID, FirstName, LastName, Department, Position, PrimaryEmail, PrimaryPhone)'
+      })).setMimeType(ContentService.MimeType.JSON);
+}
+
+for (let i = 1; i < data.length; i++) {
+      if (data[i][employeeIdCol].toString().trim().toUpperCase() === employeeId.toUpperCase()) {
+        
+        // --- รวมชื่อโดยไม่มี Prefix ---
+        const fullName = `${data[i][firstNameCol]} ${data[i][lastNameCol]}`;
+
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          data: {
+            fullName: fullName, // ส่งชื่อที่รวมแล้ว
+            department: data[i][departmentCol],
+       position: data[i][positionCol],
+            email: data[i][emailCol],
+            phone: data[i][phoneCol] 
+          }
+        })).setMimeType(ContentService.MimeType.JSON);
+}
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      message: 'ไม่พบข้อมูลพนักงานรหัสนี้'
+    })).setMimeType(ContentService.MimeType.JSON);
+} catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      message: 'เกิดข้อผิดพลาดฝั่งเซิร์ฟเวอร์: ' + error.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+}
+}
+
+// ฟังก์ชัน doGet ยังคงเดิม
+function doGet(e) {
+  const action = e.parameter.action;
+if (action === 'getEmployeeData') {
+    return getEmployeeData(e.parameter.employeeId);
+  }
+  
+  // ... หากคุณมี action อื่นๆ ใน doGet ให้คงไว้
+}
